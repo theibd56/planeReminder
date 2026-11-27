@@ -1,2 +1,8 @@
 .vercel
 .env*
+
+# Private key that pins the extension ID; never commit
+*.pem
+
+# Personal calendar exports used for debugging
+*.ics

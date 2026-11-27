@@ -16,32 +16,82 @@
     <div id="language-switcher" class="language-switcher" role="radiogroup" data-i18n-aria-label="languageSwitcherLabel"></div>
   </header>
 
-  <form id="reminder-form" class="reminder-form" autocomplete="off">
-    <label class="form-field">
-      <span class="form-field__label" data-i18n-text="quickAddLabel"></span>
-      <input id="quick-add-input" type="text" data-i18n-placeholder="quickAddPlaceholder">
-      <small id="quick-add-hint" class="form-field__hint"></small>
-    </label>
-    <label class="form-field">
-      <span class="form-field__label" data-i18n-text="meetingTitleLabel"></span>
-      <input id="meeting-title-input" type="text" data-i18n-placeholder="defaultMeetingTitle" maxlength="140">
-    </label>
-    <label class="form-field">
-      <span class="form-field__label" data-i18n-text="meetingDateTimeLabel"></span>
-      <input id="meeting-datetime-input" type="datetime-local" required>
-      <small id="meeting-datetime-hint" class="form-field__hint"></small>
-    </label>
-    <button class="button button--primary" type="submit" data-i18n-text="addReminderButton"></button>
-    <p class="form-footnote" data-i18n-text="formFootnote"></p>
-  </form>
+  <nav id="popup-tabs" class="popup-tabs" role="tablist" data-i18n-aria-label="popupTabsLabel">
+    <button id="home-tab" type="button" role="tab" aria-controls="home-panel" aria-selected="true" data-i18n-text="homeTab"></button>
+    <button id="reminders-tab" type="button" role="tab" aria-controls="reminders-panel" aria-selected="false" tabindex="-1" data-i18n-text="allRemindersTab"></button>
+    <button id="calendars-tab" type="button" role="tab" aria-controls="calendars-panel" aria-selected="false" tabindex="-1" data-i18n-text="calendarHeading"></button>
+    <button id="plane-tab" type="button" role="tab" aria-controls="plane-panel" aria-selected="false" tabindex="-1" data-i18n-text="planeTab"></button>
+  </nav>
 
-  <section class="upcoming-reminders">
-    <h2 class="section-heading" data-i18n-text="upcomingRemindersHeading"></h2>
-    <ul id="reminder-list" class="reminder-list"></ul>
-    <p id="empty-list-hint" class="empty-list-hint" data-i18n-text="emptyReminderListHint" hidden></p>
-  </section>
+  <div class="popup-panels">
+    <main id="home-panel" class="popup-panel" role="tabpanel" aria-labelledby="home-tab">
+      <form id="reminder-form" class="reminder-form" autocomplete="off">
+        <label class="form-field">
+          <span class="form-field__label" data-i18n-text="quickAddLabel"></span>
+          <input id="quick-add-input" type="text" data-i18n-placeholder="quickAddPlaceholder">
+          <small id="quick-add-hint" class="form-field__hint"></small>
+        </label>
+        <label class="form-field">
+          <span class="form-field__label" data-i18n-text="meetingTitleLabel"></span>
+          <input id="meeting-title-input" type="text" data-i18n-placeholder="defaultMeetingTitle" maxlength="140">
+        </label>
+        <label class="form-field">
+          <span class="form-field__label" data-i18n-text="meetingDateTimeLabel"></span>
+          <input id="meeting-datetime-input" type="datetime-local" required>
+          <small id="meeting-datetime-hint" class="form-field__hint"></small>
+        </label>
+        <button class="button button--primary" type="submit" data-i18n-text="addReminderButton"></button>
+        <p class="form-footnote" data-i18n-text="formFootnote"></p>
+      </form>
 
-  <button id="preview-button" class="preview-button" type="button" data-i18n-text="previewButton"></button>
+      <section class="upcoming-reminders">
+        <h2 class="section-heading" data-i18n-text="upcomingRemindersHeading"></h2>
+        <ul id="reminder-list" class="reminder-list"></ul>
+        <p id="empty-list-hint" class="empty-list-hint" data-i18n-text="emptyReminderListHint" hidden></p>
+      </section>
+      <button id="preview-button" class="preview-button" type="button" data-i18n-text="previewButton"></button>
+    </main>
+
+    <section id="reminders-panel" class="popup-panel" role="tabpanel" aria-labelledby="reminders-tab" tabindex="0" hidden>
+      <ul id="all-reminder-list" class="reminder-list"></ul>
+      <p id="all-empty-list-hint" class="empty-list-hint" data-i18n-text="noReminders" hidden></p>
+    </section>
+
+    <section id="calendars-panel" class="popup-panel calendar-settings" role="tabpanel" aria-labelledby="calendars-tab" hidden>
+      <section class="reminder-form" aria-labelledby="google-calendar-heading">
+        <h2 id="google-calendar-heading" class="calendar-card-heading">Google Calendar</h2>
+        <p id="google-calendar-status" class="form-footnote" role="status"></p>
+        <div class="google-calendar-actions">
+          <button id="google-calendar-connect" class="button button--primary" type="button" data-i18n-text="googleCalendarConnect" disabled></button>
+          <button id="google-calendar-refresh" class="button" type="button" data-i18n-text="calendarRefresh" hidden></button>
+          <button id="google-calendar-disconnect" class="button" type="button" data-i18n-text="calendarDisconnect" hidden></button>
+        </div>
+      </section>
+      <form id="calendar-form" class="reminder-form" autocomplete="off">
+        <h2 class="calendar-card-heading" data-i18n-text="icalHeading"></h2>
+        <label class="form-field">
+          <span class="form-field__label" data-i18n-text="calendarUrlLabel"></span>
+          <input id="calendar-url-input" type="text" inputmode="url" autocapitalize="off" spellcheck="false" maxlength="4096" aria-describedby="calendar-help" required>
+        </label>
+        <details id="calendar-help" class="form-footnote">
+          <summary data-i18n-text="calendarHelpHeading"></summary>
+          <p data-i18n-text="calendarHelp"></p>
+        </details>
+        <label class="form-field">
+          <span class="form-field__label" data-i18n-text="calendarNameLabel"></span>
+          <input id="calendar-name-input" type="text" maxlength="255">
+        </label>
+        <button id="calendar-submit" class="button" type="submit" data-i18n-text="calendarAdd"></button>
+        <p id="calendar-feedback" class="form-field__hint is-warning calendar-feedback" role="status"></p>
+      </form>
+      <ul id="calendar-list" class="reminder-list calendar-list"></ul>
+    </section>
+
+    <section id="plane-panel" class="popup-panel" role="tabpanel" aria-labelledby="plane-tab" hidden>
+      <div id="theme-picker" class="theme-picker" role="radiogroup" data-i18n-aria-label="themePickerLabel"></div>
+      <button id="theme-preview-button" class="preview-button" type="button" data-i18n-text="previewButton"></button>
+    </section>
+  </div>
 
   <div id="toast" class="toast" hidden></div>
   <script type="module" src="popup.js"></script>

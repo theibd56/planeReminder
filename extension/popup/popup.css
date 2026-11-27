@@ -33,20 +33,45 @@
 body {
   display: flex;
   flex-direction: column;
+  /* The toolbar popup derives its viewport from the document width. */
   width: 360px;
   max-height: 600px;
   margin: 0;
-  padding: 14px;
   background: var(--page-background-color);
   color: var(--primary-text-color);
   font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
-body.is-context-menu-window { width: auto; max-height: 100vh; }
-body > * { flex: none; }
+[hidden] { display: none !important; }
+body.is-context-menu-window { width: 100%; max-height: 100vh; }
 
-.popup-header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.popup-header__logo { width: 34px; height: 17px; color: var(--accent-color); }
+.popup-header { display: flex; flex: none; align-items: center; gap: 8px; padding: 12px 14px 10px; }
+.popup-header__logo { flex: none; width: 28px; height: 17px; color: var(--accent-color); }
 .popup-heading { margin: 0; font-size: 17px; font-weight: 700; }
+
+.popup-tabs {
+  display: grid;
+  flex: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  padding: 0 10px;
+  border-bottom: 1px solid var(--border-color);
+}
+.popup-tabs button {
+  min-height: 38px;
+  padding: 6px 2px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--secondary-text-color);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.popup-tabs button[aria-selected="true"] { border-color: var(--accent-color); color: var(--primary-text-color); }
+.popup-tabs button:focus-visible { outline: 2px solid var(--accent-color); outline-offset: -3px; }
+.popup-panels { display: flex; flex: 1 1 auto; min-height: 0; }
+.popup-panel { flex: 1 1 auto; min-width: 0; padding: 12px 14px 14px; overflow-y: auto; }
 
 .language-switcher {
   display: flex;
@@ -123,8 +148,6 @@ input.is-time-guessed { border-color: var(--warning-color); }
 }
 .button--primary:hover { filter: brightness(1.08); }
 
-.upcoming-reminders { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
-
 .section-heading {
   margin: 16px 0 8px;
   font-size: 12px;
@@ -136,19 +159,15 @@ input.is-time-guessed { border-color: var(--warning-color); }
 
 .reminder-list {
   display: grid;
-  flex: 1 1 auto;
   gap: 6px;
-  min-height: 70px;
-  margin: 0 -8px 0 0;
-  padding: 0 8px 0 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
 
 .reminder-item {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   padding: 9px 10px 9px 12px;
@@ -158,6 +177,22 @@ input.is-time-guessed { border-color: var(--warning-color); }
 }
 .reminder-item.is-completed { opacity: .5; }
 .reminder-item__title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reminder-item__details { min-width: 0; }
+.reminder-item__header { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.reminder-item__source {
+  flex: none;
+  max-width: 45%;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent-color) 14%, transparent);
+  color: var(--accent-color);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .reminder-item__schedule { font-size: 12px; color: var(--secondary-text-color); }
 .reminder-item__delete-button {
   width: 28px;
@@ -186,7 +221,24 @@ input.is-time-guessed { border-color: var(--warning-color); }
   cursor: pointer;
 }
 .preview-button:hover { color: var(--accent-color); }
-.is-context-menu-window .preview-button { display: none; }
+.is-context-menu-window :is(.popup-tabs, .preview-button, .upcoming-reminders) { display: none; }
+
+.calendar-settings > * + * { margin-top: 10px; }
+.calendar-card-heading { margin: 0; font-size: 14px; }
+.google-calendar-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.google-calendar-actions .button--primary { flex: 1 1 100%; }
+.calendar-list:empty { display: none; }
+.calendar-item { grid-template-columns: minmax(0, 1fr) auto; }
+.calendar-item__actions { display: flex; gap: 4px; }
+.calendar-item__actions .button { padding: 4px 6px; font-size: 12px; }
+.calendar-feedback { margin: 0; }
+.calendar-settings summary { cursor: pointer; }
+.calendar-settings details p { margin: 4px 0 0; }
+.calendar-settings button:disabled { cursor: default; opacity: .62; }
+@media (max-width: 320px) {
+  .calendar-item { grid-template-columns: minmax(0, 1fr); }
+  .calendar-item__actions { flex-wrap: wrap; }
+}
 
 .toast {
   position: fixed;
@@ -232,3 +284,41 @@ input.is-time-guessed { border-color: var(--warning-color); }
 ::-webkit-scrollbar-thumb { border-radius: 999px; background: var(--scrollbar-thumb-color); }
 ::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover-color); }
 ::-webkit-scrollbar-corner { background: transparent; }
+
+.theme-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.theme-picker__tile {
+  display: grid;
+  gap: 4px;
+  padding: 4px 4px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--card-background-color);
+  box-shadow: inset 0 0 0 1px var(--border-color);
+  color: var(--primary-text-color);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.theme-picker__tile:hover { box-shadow: inset 0 0 0 1px var(--secondary-text-color); }
+.theme-picker__tile[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--accent-color); }
+.theme-picker__tile:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+.theme-picker__thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 52px;
+  overflow: hidden;
+  border-radius: 7px;
+}
+.theme-picker__thumb svg { width: 76%; height: auto; overflow: visible; }
+.theme-picker__thumb--random {
+  background: var(--border-color);
+  color: var(--secondary-text-color);
+  font-size: 22px;
+  font-weight: 700;
+}
+.theme-picker__name { text-align: center; }

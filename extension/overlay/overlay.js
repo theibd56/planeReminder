@@ -16,16 +16,21 @@ function getAllowedRemoteAnimationUrl(configuredUrl) {
   }
 }
 
+/**
+ * Load the animation for this session and share its announcement with the selected frame.
+ * @returns {Promise<void>}
+ */
 async function startOverlay() {
-  const overlaySessionKey = OVERLAY_SESSION_KEY_PREFIX + location.hash.slice(1);
+  const key = location.hash.slice(1);
+  const overlaySessionKey = OVERLAY_SESSION_KEY_PREFIX + key;
   const { [overlaySessionKey]: announcement } = await chrome.storage.session.get(overlaySessionKey);
-  if (!announcement) {
+  if (!announcement || announcement.expiresAt <= Date.now()) {
     notifyPageThatFlightFinished();
     return;
   }
 
   const bundledAnimationUrl = chrome.runtime.getURL('overlay/plane.html');
-  const remoteAnimationUrl = getAllowedRemoteAnimationUrl(announcement.planeAnimationUrl);
+  const remoteAnimationUrl = announcement.isCalendar ? null : getAllowedRemoteAnimationUrl(announcement.planeAnimationUrl);
 
   const animationFrame = document.createElement('iframe');
   animationFrame.setAttribute('allowtransparency', 'true');
@@ -35,8 +40,9 @@ async function startOverlay() {
   let isAnimationReady = false;
   let fallbackTimerId = null;
 
-  const loadAnimation = (animationUrl) => {
-    animationFrameOrigin = new URL(animationUrl).origin;
+  /** @param {string} animationUrl Animation address. @param {string} origin Allowed message origin. @returns {void} */
+  const loadAnimation = (animationUrl, origin) => {
+    animationFrameOrigin = origin;
     animationFrame.src = animationUrl;
   };
 
@@ -50,23 +56,26 @@ async function startOverlay() {
     if (messageEvent.data.type === 'animation-ready' && !isAnimationReady) {
       isAnimationReady = true;
       clearTimeout(fallbackTimerId);
-      const { reminderKind, meetingTitle, meetingTime, bannerLabel } = announcement;
+      const { reminderKind, meetingTitle, meetingTime, bannerLabel, planeTheme } = announcement;
       animationFrame.contentWindow.postMessage(
-        { source: MESSAGE_SOURCE, type: 'start-flight', reminderKind, meetingTitle, meetingTime, bannerLabel },
+        { source: MESSAGE_SOURCE, type: 'start-flight', reminderKind, meetingTitle, meetingTime, bannerLabel, planeTheme },
         animationFrameOrigin,
       );
+      if (announcement.isCalendar) {
+        void chrome.runtime.sendMessage({ type: 'calendar-overlay-ready', key }).catch(() => {});
+      }
     } else if (messageEvent.data.type === 'flight-finished') {
       notifyPageThatFlightFinished();
     }
   });
 
   if (remoteAnimationUrl) {
-    loadAnimation(remoteAnimationUrl.href);
+    loadAnimation(remoteAnimationUrl.href, remoteAnimationUrl.origin);
     fallbackTimerId = setTimeout(() => {
-      if (!isAnimationReady) loadAnimation(bundledAnimationUrl);
+      if (!isAnimationReady) loadAnimation(bundledAnimationUrl, location.origin);
     }, REMOTE_ANIMATION_READY_TIMEOUT_MILLISECONDS);
   } else {
-    loadAnimation(bundledAnimationUrl);
+    loadAnimation(bundledAnimationUrl, location.origin);
   }
 }
 
