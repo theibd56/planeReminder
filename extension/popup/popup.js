@@ -1,10 +1,14 @@
 import { parseDateTime } from '../lib/date-parser.js';
 import {
-  REMINDER_LEAD_TIME_MINUTES, addReminder, getReminders, removeReminder,
+  REMINDER_LEAD_TIME_MINUTES, getReminders,
 } from '../lib/reminders.js';
 import {
   SUPPORTED_LANGUAGES, LOCALE_BY_LANGUAGE, getCurrentLanguage, saveLanguage, createTranslator,
 } from '../lib/i18n.js';
+import { mountCalendarControls, mountGoogleCalendarControls } from './calendars.js';
+import { getReminderViews, mountPopupTabs } from './views.js';
+import { mountThemePicker } from './themes.js';
+import { getPlaneThemeSetting, savePlaneThemeSetting } from '../lib/plane-themes.js';
 
 const MILLISECONDS_PER_MINUTE = 60e3;
 const TOAST_VISIBLE_MILLISECONDS = 2200;
@@ -19,7 +23,10 @@ const meetingDateTimeInput = document.getElementById('meeting-datetime-input');
 const meetingDateTimeHint = document.getElementById('meeting-datetime-hint');
 const reminderList = document.getElementById('reminder-list');
 const emptyListHint = document.getElementById('empty-list-hint');
+const allReminderList = document.getElementById('all-reminder-list');
+const allEmptyListHint = document.getElementById('all-empty-list-hint');
 const previewButton = document.getElementById('preview-button');
+const themePreviewButton = document.getElementById('theme-preview-button');
 const toastElement = document.getElementById('toast');
 
 const pageParameters = new URLSearchParams(location.search);
@@ -28,6 +35,23 @@ const isOpenedFromContextMenu = pageParameters.get('openedFrom') === 'context-me
 let currentLanguage = await getCurrentLanguage();
 let translate = createTranslator(currentLanguage);
 let toastHideTimerId = null;
+let reminderRenderVersion = 0;
+const calendarControls = !isOpenedFromContextMenu && mountCalendarControls(
+  document,
+  (message) => chrome.runtime.sendMessage(message),
+  () => ({ translate, locale: LOCALE_BY_LANGUAGE[currentLanguage] }),
+);
+const googleCalendarControls = !isOpenedFromContextMenu && mountGoogleCalendarControls(
+  document,
+  (message) => chrome.runtime.sendMessage(message),
+  () => ({ translate, locale: LOCALE_BY_LANGUAGE[currentLanguage] }),
+);
+
+const themePicker = !isOpenedFromContextMenu && mountThemePicker(document, {
+  getSetting: getPlaneThemeSetting,
+  saveSetting: savePlaneThemeSetting,
+  getTranslate: () => translate,
+});
 
 const padToTwoDigits = (number) => String(number).padStart(2, '0');
 
@@ -92,6 +116,10 @@ function translateFieldHint(hintElement) {
   if (translationKey) hintElement.textContent = translate(translationKey, JSON.parse(placeholderValues || '{}'));
 }
 
+/**
+ * Update translations across both reminder lists and the popup controls.
+ * @returns {void}
+ */
 function applyCurrentLanguage() {
   document.documentElement.lang = currentLanguage;
   for (const element of document.querySelectorAll('[data-i18n-text]')) {
@@ -110,6 +138,9 @@ function applyCurrentLanguage() {
   if (quickAddInput.value.trim()) showQuickAddParseResult();
   else translateFieldHint(quickAddHint);
   renderReminderList();
+  if (calendarControls) calendarControls.render();
+  if (googleCalendarControls) googleCalendarControls.render();
+  if (themePicker) void themePicker.render();
 }
 
 function renderLanguageSwitcher() {
@@ -131,9 +162,14 @@ function renderLanguageSwitcher() {
   }
 }
 
+/**
+ * Render a reminder and expose deletion for local entries.
+ * @param {object} reminder Manual or calendar reminder.
+ * @returns {HTMLLIElement} Reminder row.
+ */
 function createReminderListItem(reminder) {
   const listItem = document.createElement('li');
-  const isPast = reminder.isCompleted || reminder.startsAt < Date.now();
+  const isPast = reminder.isCompleted || reminder.startsAt <= Date.now();
   listItem.className = isPast ? 'reminder-item is-completed' : 'reminder-item';
 
   const titleElement = document.createElement('div');
@@ -143,11 +179,26 @@ function createReminderListItem(reminder) {
 
   const scheduleElement = document.createElement('div');
   scheduleElement.className = 'reminder-item__schedule';
-  scheduleElement.textContent =
-    `${formatMeetingDate(new Date(reminder.startsAt))} · ${formatTimeUntilMeeting(reminder.startsAt)}`;
+  scheduleElement.textContent = [
+    formatMeetingDate(new Date(reminder.startsAt)), formatTimeUntilMeeting(reminder.startsAt),
+  ].join(' · ');
+
+  const headerElement = document.createElement('div');
+  headerElement.className = 'reminder-item__header';
+  headerElement.append(titleElement);
+  if (reminder.isCalendar && reminder.source) {
+    const sourceBadge = document.createElement('span');
+    sourceBadge.className = 'reminder-item__source';
+    sourceBadge.textContent = reminder.source;
+    sourceBadge.title = reminder.source;
+    headerElement.append(sourceBadge);
+  }
 
   const detailsElement = document.createElement('div');
-  detailsElement.append(titleElement, scheduleElement);
+  detailsElement.className = 'reminder-item__details';
+  detailsElement.append(headerElement, scheduleElement);
+  listItem.append(detailsElement);
+  if (reminder.isCalendar) return listItem;
 
   const deleteButton = document.createElement('button');
   deleteButton.type = 'button';
@@ -155,18 +206,29 @@ function createReminderListItem(reminder) {
   deleteButton.textContent = '×';
   deleteButton.title = translate('deleteReminderButton');
   deleteButton.addEventListener('click', async () => {
-    await removeReminder(reminder.id);
+    const response = await chrome.runtime.sendMessage({ type: 'manual-remove', id: reminder.id }).catch(() => null);
+    if (!response || response.error) showToast('manualSaveError', 'warning');
+    else if (response.warning) showToast('alarmScheduleWarning', 'warning');
     renderReminderList();
   });
 
-  listItem.append(detailsElement, deleteButton);
+  listItem.append(deleteButton);
   return listItem;
 }
 
+/** @returns {Promise<void>} Updates both reminder views using the latest available snapshots. */
 async function renderReminderList() {
-  const reminders = await getReminders();
-  reminderList.replaceChildren(...reminders.map(createReminderListItem));
-  emptyListHint.hidden = reminders.length > 0;
+  if (isOpenedFromContextMenu) return;
+  const version = ++reminderRenderVersion;
+  const [manual, calendar] = await Promise.all([
+    getReminders(), chrome.runtime.sendMessage({ type: 'calendar-events' }).catch(() => null),
+  ]);
+  if (version !== reminderRenderVersion) return;
+  const { nearest, all } = getReminderViews(manual, calendar?.events ?? [], Date.now());
+  reminderList.replaceChildren(...nearest.map(createReminderListItem));
+  allReminderList.replaceChildren(...all.map(createReminderListItem));
+  emptyListHint.hidden = nearest.length > 0;
+  allEmptyListHint.hidden = all.length > 0;
 }
 
 function fillFormFromParsedDate(parseResult, { shouldFillTitle }) {
@@ -211,30 +273,39 @@ reminderForm.addEventListener('submit', async (submitEvent) => {
     return;
   }
 
-  await addReminder({
+  const response = await chrome.runtime.sendMessage({
+    type: 'manual-add',
     title: meetingTitleInput.value.trim() || translate('defaultMeetingTitle'),
     startsAt: meetingStartsAt,
-  });
+  }).catch(() => null);
+  if (!response || response.error) {
+    showToast('manualSaveError', 'warning');
+    return;
+  }
 
   const isWithinLeadTime = meetingStartsAt - REMINDER_LEAD_TIME_MINUTES * MILLISECONDS_PER_MINUTE <= Date.now();
-  if (isWithinLeadTime) showToast('reminderAddedWithinLeadTime', 'warning');
+  if (response.warning) showToast('alarmScheduleWarning', 'warning');
+  else if (isWithinLeadTime) showToast('reminderAddedWithinLeadTime', 'warning');
   else showToast('reminderAdded');
 
   reminderForm.reset();
   clearFieldHint(quickAddHint);
   clearFieldHint(meetingDateTimeHint);
   renderReminderList();
-  if (isOpenedFromContextMenu) setTimeout(() => window.close(), CONTEXT_MENU_WINDOW_CLOSE_DELAY_MILLISECONDS);
+  if (isOpenedFromContextMenu && !response.warning) setTimeout(() => window.close(), CONTEXT_MENU_WINDOW_CLOSE_DELAY_MILLISECONDS);
 });
 
-previewButton.addEventListener('click', async () => {
+async function showPlanePreview() {
   const { wasPlaneShown } = await chrome.runtime.sendMessage({
     type: 'show-plane-preview',
     meetingTitle: translate('previewMeetingTitle'),
   });
   if (wasPlaneShown) window.close();
   else showToast('previewUnavailableOnThisTab', 'warning');
-});
+}
+
+previewButton.addEventListener('click', showPlanePreview);
+themePreviewButton.addEventListener('click', showPlanePreview);
 
 function fillFormFromContextMenuSelection() {
   document.body.classList.add('is-context-menu-window');
@@ -256,5 +327,16 @@ function fillFormFromContextMenuSelection() {
 
 renderLanguageSwitcher();
 if (isOpenedFromContextMenu) fillFormFromContextMenuSelection();
+else mountPopupTabs(document.getElementById('popup-tabs'));
 applyCurrentLanguage();
-(isOpenedFromContextMenu ? meetingDateTimeInput : quickAddInput).focus();
+if (calendarControls) {
+  void calendarControls.load();
+  void googleCalendarControls.load();
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    if ('calendarSubscriptions' in changes) void calendarControls.load();
+    if ('googleCalendar' in changes) void googleCalendarControls.load();
+    if ('reminders' in changes || 'calendarSubscriptions' in changes || 'googleCalendar' in changes) void renderReminderList();
+  });
+}
+(isOpenedFromContextMenu ? meetingDateTimeInput : quickAddInput).focus({ preventScroll: true });

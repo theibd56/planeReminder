@@ -1,5 +1,6 @@
 {
   "manifest_version": 3,
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuoVuHKymCTZblzyUcBvT9+VyjpZnkesDrrf4ZK3srTUz+hHRrHPXKqFc2p8uqA6AaavR56uJkGIUjOQNvU9DAjdfyw1fIDvUOK7WfMtewfoGSuB8gBRGpC2gwqfcXG6tvrDJjDzwxX0TfHctsHZInQ1cuXaoZQOFLVhbEGbEM15qgS9O3etRf2QUYSryWUYkGIBVedkDW6yhLvGZYW1h5yK7VEK1vIMa36jY2ZxVi5g/d2El0XN8acANK4WffHPsnSOKNOPm4r6ZtmyfQF5uGs/7SaA8ysAh4Q9V0sXSWbnR+RqCxJ9HeFNir+YO0sAhVRkLzEhnABe61ciWGjgPTwIDAQAB",
   "name": "__MSG_extName__",
   "description": "__MSG_extDescription__",
   "default_locale": "en",
@@ -23,8 +24,13 @@
     "service_worker": "background.js",
     "type": "module"
   },
+  "oauth2": {
+    "client_id": "34415100109-89n1gkmam84dlbjn4jvse194fulsjucd.apps.googleusercontent.com",
+    "scopes": ["https://www.googleapis.com/auth/calendar.events.owned.readonly"]
+  },
   "permissions": [
     "storage",
+    "identity",
     "alarms",
     "contextMenus",
     "scripting",
